@@ -10,8 +10,8 @@ android {
         applicationId 'app.printnag'
         minSdk 29
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 
     // A fixed key, so that a newer build installs over the older one.

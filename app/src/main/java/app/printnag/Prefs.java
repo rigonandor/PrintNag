@@ -24,7 +24,8 @@ final class Prefs {
 
     static boolean enabled(Context c) { return sp(c).getBoolean("enabled", true); }
     static boolean vibrate(Context c) { return sp(c).getBoolean("vibrate", true); }
-    static boolean longSound(Context c) { return sp(c).getBoolean("longSound", false); }
+    /** 0 siren, 1 short ping, 2 the phone's alarm tone. */
+    static int sound(Context c) { return sp(c).getInt("sound", 0); }
     static boolean overrideDnd(Context c) { return sp(c).getBoolean("overrideDnd", true); }
     static boolean unknownAlerts(Context c) { return sp(c).getBoolean("unknownAlerts", true); }
     static boolean ignoreOngoing(Context c) { return sp(c).getBoolean("ignoreOngoing", true); }

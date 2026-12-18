@@ -16,6 +16,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.RadioGroup;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -73,7 +74,15 @@ public class MainActivity extends Activity {
         enabled.setChecked(Prefs.enabled(this));
         bind(enabled, "enabled");
         bind((CheckBox) findViewById(R.id.vibrate), "vibrate", Prefs.vibrate(this));
-        bind((CheckBox) findViewById(R.id.long_sound), "longSound", Prefs.longSound(this));
+        RadioGroup sound = findViewById(R.id.sound);
+        int chosen = Prefs.sound(this);
+        sound.check(chosen == 1 ? R.id.sound_ping : chosen == 2 ? R.id.sound_tone : R.id.sound_siren);
+        sound.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int id) {
+                Prefs.put(MainActivity.this, "sound", id == R.id.sound_ping ? 1 : id == R.id.sound_tone ? 2 : 0);
+            }
+        });
         bind((CheckBox) findViewById(R.id.override_dnd), "overrideDnd", Prefs.overrideDnd(this));
         bind((CheckBox) findViewById(R.id.unknown_alerts), "unknownAlerts", Prefs.unknownAlerts(this));
         bind((CheckBox) findViewById(R.id.ignore_ongoing), "ignoreOngoing", Prefs.ignoreOngoing(this));

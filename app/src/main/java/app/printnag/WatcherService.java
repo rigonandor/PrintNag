@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
@@ -46,6 +48,7 @@ public class WatcherService extends NotificationListenerService {
     private PowerManager.WakeLock wakeLock;
     private MediaPlayer player;
     private ToneGenerator tone;
+    private AudioTrack siren;
     private String alarmKey;
     private long alarmStart;
     private int savedVolume = -1;
@@ -270,10 +273,13 @@ public class WatcherService extends NotificationListenerService {
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
-        boolean longSound = Prefs.longSound(this);
+        int sound = Prefs.sound(this);
+        boolean longSound = sound == 2;
         handler.removeCallbacks(cutSound);
         releasePlayer();
-        try {
+        if (sound == 0) {
+            if (!playSiren(alarmAudio)) beep();
+        } else try {
             Uri uri = RingtoneManager.getDefaultUri(longSound ? RingtoneManager.TYPE_ALARM : RingtoneManager.TYPE_NOTIFICATION);
             if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
             if (uri == null) throw new IllegalStateException("no sound set on this phone");
@@ -314,6 +320,43 @@ public class WatcherService extends NotificationListenerService {
         }
     }
 
+    /** A wailing siren, made in code, as long as the interval allows (1 to 3 seconds). */
+    private boolean playSiren(AudioAttributes alarmAudio) {
+        try {
+            int rate = 22050;
+            double secs = Math.max(1.0, Math.min(3.0, Prefs.interval(this) - 0.5));
+            int n = (int) (rate * secs);
+            short[] buf = new short[n];
+            double phase = 0;
+            for (int i = 0; i < n; i++) {
+                double t = i / (double) rate;
+                double f = 1150 + 450 * Math.sin(2 * Math.PI * 3 * t);
+                phase += 2 * Math.PI * f / rate;
+                double s = Math.sin(phase) * 3;
+                if (s > 1) s = 1;
+                if (s < -1) s = -1;
+                double env = Math.min(1.0, Math.min(i, n - 1 - i) / 200.0);
+                buf[i] = (short) (s * env * 30000);
+            }
+            AudioTrack t = new AudioTrack.Builder()
+                    .setAudioAttributes(alarmAudio)
+                    .setAudioFormat(new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(rate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build())
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(n * 2)
+                    .build();
+            t.write(buf, 0, n);
+            t.play();
+            siren = t;
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Fallback when the phone's own sound cannot be played. */
     private void beep() {
         try {
@@ -324,6 +367,13 @@ public class WatcherService extends NotificationListenerService {
     }
 
     private void releasePlayer() {
+        if (siren != null) {
+            try {
+                siren.release();
+            } catch (Exception ignored) {
+            }
+            siren = null;
+        }
         if (player != null) {
             try {
                 player.release();

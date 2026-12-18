@@ -92,11 +92,30 @@
             android:layout_width="match_parent"
             android:layout_height="48dp" />
 
-        <CheckBox
-            android:id="@+id/long_sound"
+        <RadioGroup
+            android:id="@+id/sound"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="Use the phone's alarm tone (4 seconds) instead of a short ping" />
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/sound_siren"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="Siren" />
+
+            <RadioButton
+                android:id="@+id/sound_ping"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="Short ping (the phone's notification sound)" />
+
+            <RadioButton
+                android:id="@+id/sound_tone"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="The phone's alarm tone, 4 seconds" />
+        </RadioGroup>
 
         <CheckBox
             android:id="@+id/vibrate"

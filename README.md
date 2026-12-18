@@ -23,7 +23,7 @@ Everything runs on the phone. The app has no internet permission.
 
 - **Ping every**: seconds between pings (2 to 3600).
 - **Loudness**: share of the phone's alarm volume used while the alarm runs. The old volume comes back afterwards.
-- **Alarm tone**: a short ping, or 4 seconds of the phone's alarm tone.
+- **Sound**: a siren (default), a short ping, or 4 seconds of the phone's alarm tone.
 - **Do Not Disturb**: switched off while the alarm runs, then put back.
 - **Words**: messages with a problem word always alarm, messages with a success word never do.
   The list at the bottom shows each printer notification and what the app decided, so the words can be tuned.
