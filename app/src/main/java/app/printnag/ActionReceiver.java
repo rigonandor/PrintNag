@@ -5,17 +5,17 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** Handles the Stop button on the alarm notification. */
+/** The Stop button on the alarm notification. */
 public class ActionReceiver extends BroadcastReceiver {
     static final String STOP = "app.printnag.STOP";
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent == null || !STOP.equals(intent.getAction())) return;
-        WatcherService s = WatcherService.instance;
-        if (s != null) {
+        if (intent == null || intent.getAction() == null) return;
+        String action = intent.getAction();
+        if (STOP.equals(action)) {
             Prefs.addLog(context, "Alarm stopped by you");
-            s.stopAlarm();
+            Alarm.stop(context);
         }
     }
 

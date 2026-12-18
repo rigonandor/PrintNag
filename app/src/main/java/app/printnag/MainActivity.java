@@ -10,25 +10,36 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
+import java.util.Locale;
+
 /** The one settings screen. */
 public class MainActivity extends Activity {
+    private static final String[] KEYS = {"name", "ip", "serial", "code"};
+    private static final String[] HINTS = {"Name, for example X1C left", "IP address, for example 192.168.1.50", "Serial number", "Access code"};
+
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final EditText[][] fields = new EditText[Prefs.MAX_PRINTERS][KEYS.length];
+    private final TextView[] printerStatus = new TextView[Prefs.MAX_PRINTERS];
     private TextView status, volumeLabel, logView;
-    private Button stop, access, battery;
+    private Button stop, access, battery, find;
     private EditText interval;
     private String shownLog = null;
+    private boolean printersChanged;
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -56,17 +67,14 @@ public class MainActivity extends Activity {
         stop = findViewById(R.id.stop);
         access = findViewById(R.id.access);
         battery = findViewById(R.id.battery);
+        find = findViewById(R.id.find);
         interval = findViewById(R.id.interval);
 
         stop.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                WatcherService s = WatcherService.instance;
-                if (s != null) {
-                    Prefs.addLog(MainActivity.this, "Alarm stopped by you");
-                    s.stopAlarm();
-                }
-                refresh();
+                Prefs.addLog(MainActivity.this, "Alarm stopped by you");
+                Alarm.stop(MainActivity.this);
             }
         });
 
@@ -74,6 +82,21 @@ public class MainActivity extends Activity {
         enabled.setChecked(Prefs.enabled(this));
         bind(enabled, "enabled");
         bind((CheckBox) findViewById(R.id.vibrate), "vibrate", Prefs.vibrate(this));
+        bind((CheckBox) findViewById(R.id.override_dnd), "overrideDnd", Prefs.overrideDnd(this));
+        bind((CheckBox) findViewById(R.id.unknown_alerts), "unknownAlerts", Prefs.unknownAlerts(this));
+        bind((CheckBox) findViewById(R.id.ignore_ongoing), "ignoreOngoing", Prefs.ignoreOngoing(this));
+        bind((CheckBox) findViewById(R.id.stop_on_dismiss), "stopOnDismiss", Prefs.stopOnDismiss(this));
+
+        CheckBox hms = findViewById(R.id.hms_alerts);
+        hms.setChecked(Prefs.hmsAlerts(this));
+        hms.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                Prefs.put(MainActivity.this, "hmsAlerts", on);
+                MonitorService.apply(MainActivity.this);
+            }
+        });
+
         RadioGroup sound = findViewById(R.id.sound);
         int chosen = Prefs.sound(this);
         sound.check(chosen == 1 ? R.id.sound_ping : chosen == 2 ? R.id.sound_tone : R.id.sound_siren);
@@ -83,10 +106,6 @@ public class MainActivity extends Activity {
                 Prefs.put(MainActivity.this, "sound", id == R.id.sound_ping ? 1 : id == R.id.sound_tone ? 2 : 0);
             }
         });
-        bind((CheckBox) findViewById(R.id.override_dnd), "overrideDnd", Prefs.overrideDnd(this));
-        bind((CheckBox) findViewById(R.id.unknown_alerts), "unknownAlerts", Prefs.unknownAlerts(this));
-        bind((CheckBox) findViewById(R.id.ignore_ongoing), "ignoreOngoing", Prefs.ignoreOngoing(this));
-        bind((CheckBox) findViewById(R.id.stop_on_dismiss), "stopOnDismiss", Prefs.stopOnDismiss(this));
 
         interval.setText(String.valueOf(Prefs.interval(this)));
         interval.addTextChangedListener(new Saver() {
@@ -126,17 +145,29 @@ public class MainActivity extends Activity {
         text(R.id.alert_words, "alert", Prefs.alertWords(this));
         text(R.id.ignore_words, "ignore", Prefs.ignoreWords(this));
 
+        buildPrinters();
+        find.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                findPrinters();
+            }
+        });
+        findViewById(R.id.apply).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                printersChanged = false;
+                MonitorService.apply(MainActivity.this);
+                Toast.makeText(MainActivity.this,
+                        Prefs.anyPrinter(MainActivity.this) ? "Saved. Connecting to the printers." : "A printer needs an IP address, a serial number and an access code.",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+
         findViewById(R.id.test).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                WatcherService s = WatcherService.instance;
-                if (s == null || !hasAccess()) {
-                    Toast.makeText(MainActivity.this, "Grant notification access first (step 1)", Toast.LENGTH_LONG).show();
-                    return;
-                }
                 Prefs.addLog(MainActivity.this, "Test alarm started");
-                s.startAlarm("Test alarm. Press Stop to end it.", null);
-                refresh();
+                Alarm.start(MainActivity.this, "Test alarm. Press Stop to end it.", null);
             }
         });
 
@@ -174,6 +205,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
         }
+        MonitorService.apply(this);
     }
 
     @Override
@@ -185,25 +217,128 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         handler.removeCallbacks(refresher);
+        if (printersChanged) {
+            printersChanged = false;
+            MonitorService.apply(this);
+        }
         super.onPause();
+    }
+
+    /** Four slots, each with a status line and four text fields. */
+    private void buildPrinters() {
+        LinearLayout box = findViewById(R.id.printers);
+        float dp = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < Prefs.MAX_PRINTERS; i++) {
+            TextView head = new TextView(this);
+            head.setText("Printer " + (i + 1));
+            head.setTextSize(15);
+            head.setTypeface(null, android.graphics.Typeface.BOLD);
+            head.setPadding(0, (int) (16 * dp), 0, 0);
+            box.addView(head);
+            TextView st = new TextView(this);
+            st.setTextSize(13);
+            box.addView(st);
+            printerStatus[i] = st;
+            for (int k = 0; k < KEYS.length; k++) {
+                final String key = "p" + i + "_" + KEYS[k];
+                final boolean serial = k == 2;
+                EditText e = new EditText(this);
+                e.setHint(HINTS[k]);
+                e.setSingleLine(true);
+                e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                        | (serial ? InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS : 0)
+                        | (k == 0 ? 0 : InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD));
+                e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+                e.setText(Prefs.printer(this, i, KEYS[k]));
+                e.addTextChangedListener(new Saver() {
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        String v = s.toString().trim();
+                        Prefs.put(MainActivity.this, key, serial ? v.toUpperCase(Locale.ROOT) : v);
+                        printersChanged = true;
+                    }
+                });
+                box.addView(e, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                fields[i][k] = e;
+            }
+        }
+    }
+
+    /** Listens on the Wi-Fi for 10 seconds and fills in what the printers announce. */
+    private void findPrinters() {
+        find.setEnabled(false);
+        find.setText("Listening for 10 seconds");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final List<String[]> found = Discovery.find(MainActivity.this);
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        find.setEnabled(true);
+                        find.setText("Find printers on this Wi-Fi");
+                        int added = 0, updated = 0;
+                        for (String[] p : found) {
+                            int slot = -1;
+                            for (int i = 0; i < Prefs.MAX_PRINTERS; i++) {
+                                if (fields[i][2].getText().toString().trim().equalsIgnoreCase(p[0])) slot = i;
+                            }
+                            if (slot >= 0) {
+                                if (!fields[slot][1].getText().toString().trim().equals(p[1])) {
+                                    fields[slot][1].setText(p[1]);
+                                    updated++;
+                                }
+                                continue;
+                            }
+                            for (int i = 0; i < Prefs.MAX_PRINTERS && slot < 0; i++) {
+                                if (fields[i][1].getText().toString().trim().isEmpty()
+                                        && fields[i][2].getText().toString().trim().isEmpty()) slot = i;
+                            }
+                            if (slot < 0) continue;
+                            if (fields[slot][0].getText().toString().trim().isEmpty()) {
+                                fields[slot][0].setText(p[2].isEmpty() ? p[3] : p[2]);
+                            }
+                            fields[slot][1].setText(p[1]);
+                            fields[slot][2].setText(p[0]);
+                            added++;
+                        }
+                        String msg = found.isEmpty()
+                                ? "No printer answered. Type the details in by hand."
+                                : "Heard " + found.size() + " printer(s): " + added + " added, " + updated + " updated. Now type each access code.";
+                        Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }).start();
     }
 
     private void refresh() {
         boolean granted = hasAccess();
-        if (WatcherService.alarming) {
-            status.setText("ALARM\n" + WatcherService.alarmText);
-            status.setTextColor(0xFFD32F2F);
-        } else if (!granted) {
-            status.setText("Not watching yet: do step 1 below");
-            status.setTextColor(0xFFEF6C00);
-        } else if (!Prefs.enabled(this)) {
-            status.setText("Paused");
-            status.setTextColor(0xFF757575);
-        } else {
-            status.setText("Watching for printer problems");
-            status.setTextColor(0xFF2E7D32);
+        int saved = 0, up = 0;
+        for (int i = 0; i < Prefs.MAX_PRINTERS; i++) {
+            PrinterLink l = MonitorService.linkFor(i);
+            boolean ready = Prefs.printerReady(this, i);
+            if (ready) saved++;
+            if (l != null && l.isConnected()) up++;
+            String line = l != null ? l.statusLine() : ready ? "Saved. Tap Save and connect." : "Empty";
+            if (!line.contentEquals(printerStatus[i].getText())) printerStatus[i].setText(line);
         }
-        stop.setVisibility(WatcherService.alarming ? View.VISIBLE : View.GONE);
+        if (Alarm.alarming) {
+            status.setText("ALARM\n" + Alarm.text);
+            status.setTextColor(0xFFD32F2F);
+        } else if (!Prefs.enabled(this)) {
+            status.setText("Alarms are off");
+            status.setTextColor(0xFF757575);
+        } else if (saved == 0 && !granted) {
+            status.setText("Not watching yet: add a printer, or do step 1");
+            status.setTextColor(0xFFEF6C00);
+        } else {
+            String s = saved > 0 ? "Listening to " + up + " of " + saved + " printers" : "No printer saved";
+            s += granted ? "\nBambu Handy notifications: watched" : "\nBambu Handy notifications: not watched";
+            status.setText(s);
+            status.setTextColor(saved > 0 && up == 0 ? 0xFFEF6C00 : 0xFF2E7D32);
+        }
+        stop.setVisibility(Alarm.alarming ? View.VISIBLE : View.GONE);
         access.setText(granted ? "1. Notification access: granted" : "1. Grant notification access");
         boolean exempt = false;
         try {
@@ -215,7 +350,7 @@ public class MainActivity extends Activity {
         String log = Prefs.log(this);
         if (!log.equals(shownLog)) {
             shownLog = log;
-            logView.setText(log.isEmpty() ? "Nothing yet. Printer notifications will be listed here, with what the app decided." : log);
+            logView.setText(log.isEmpty() ? "Nothing yet. Printer events and Bambu Handy notifications will be listed here, with what the app decided." : log);
         }
     }
 

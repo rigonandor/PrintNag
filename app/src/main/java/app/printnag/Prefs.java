@@ -30,6 +30,23 @@ final class Prefs {
     static boolean unknownAlerts(Context c) { return sp(c).getBoolean("unknownAlerts", true); }
     static boolean ignoreOngoing(Context c) { return sp(c).getBoolean("ignoreOngoing", true); }
     static boolean stopOnDismiss(Context c) { return sp(c).getBoolean("stopOnDismiss", true); }
+    static boolean hmsAlerts(Context c) { return sp(c).getBoolean("hmsAlerts", true); }
+
+    static final int MAX_PRINTERS = 4;
+
+    /** field is one of: name, ip, serial, code. */
+    static String printer(Context c, int slot, String field) {
+        return sp(c).getString("p" + slot + "_" + field, "").trim();
+    }
+
+    static boolean printerReady(Context c, int slot) {
+        return !printer(c, slot, "ip").isEmpty() && !printer(c, slot, "serial").isEmpty() && !printer(c, slot, "code").isEmpty();
+    }
+
+    static boolean anyPrinter(Context c) {
+        for (int i = 0; i < MAX_PRINTERS; i++) if (printerReady(c, i)) return true;
+        return false;
+    }
 
     /** Seconds between pings. */
     static int interval(Context c) {

@@ -32,7 +32,7 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_marginTop="12dp"
-            android:text="Watch the printer app"
+            android:text="Alarms on"
             android:textSize="17sp" />
 
         <TextView
@@ -140,6 +140,46 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
+            android:text="Printers on home Wi-Fi"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="The app listens to each printer directly, without Bambu Handy. The IP address and the access code are in the printer's network settings, on its screen." />
+
+        <Button
+            android:id="@+id/find"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="Find printers on this Wi-Fi" />
+
+        <LinearLayout
+            android:id="@+id/printers"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <Button
+            android:id="@+id/apply"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="8dp"
+            android:text="Save and connect" />
+
+        <CheckBox
+            android:id="@+id/hms_alerts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="Alarm on the printer's own warnings (HMS codes) too" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
             android:text="Setup (once)"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -171,7 +211,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="Which messages set off the alarm"
+            android:text="Bambu Handy notifications (backup)"
             android:textSize="17sp"
             android:textStyle="bold" />
 
@@ -239,7 +279,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="Recent printer notifications"
+            android:text="Recent events"
             android:textSize="17sp"
             android:textStyle="bold" />
 
